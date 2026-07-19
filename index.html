@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Faturamento do Motorista</title>
+
+<!-- ===== PWA: ícone, cores e cara de app ao adicionar à tela ===== -->
+<meta name="theme-color" content="#F5A623">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Faturamento">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root{
+    --bg:#10151B; --card:#1B232D; --card2:#232D39;
+    --text:#EAF0F6; --muted:#93A1B0;
+    --primary:#F5A623; --primary-dark:#d98f12;
+    --success:#22C55E; --error:#EF4444; --border:#2C3846;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.5;padding:24px 16px 60px}
+  .wrap{max-width:1200px;margin:0 auto}
+
+  header{margin-bottom:24px}
+  .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:44px;height:44px;border-radius:12px;flex-shrink:0;background:linear-gradient(135deg,var(--primary),#ffca5c);display:flex;align-items:center;justify-content:center;font-size:22px}
+  h1{font-size:24px;font-weight:800;letter-spacing:-.4px}
+  .sub{font-size:13px;color:var(--muted);margin-top:2px}
+  .userbox{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted)}
+  .cloud{color:var(--success);font-weight:600}
+  .sync{font-weight:600;padding:4px 10px;border-radius:20px;font-size:12px;white-space:nowrap;border:1px solid var(--border)}
+  .sync.ok{color:var(--success);border-color:rgba(34,197,94,.4)}
+  .sync.off{color:var(--error);border-color:rgba(239,68,68,.4)}
+  .sync.pend{color:var(--primary);border-color:rgba(245,166,35,.5)}
+
+  .tabs{display:flex;gap:8px;margin:24px 0 8px;flex-wrap:wrap}
+  .tab{background:var(--card);border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:10px 18px;font-size:14px;font-weight:600;cursor:pointer;transition:.2s ease}
+  .tab:hover{background:var(--card2)}
+  .tab.active{background:var(--primary);color:#10151B;border-color:var(--primary)}
+  .panel{display:none;margin-top:16px}.panel.active{display:block}
+
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:24px;box-shadow:0 1px 3px rgba(0,0,0,.1);margin-bottom:16px}
+  .card h2{font-size:18px;font-weight:600;margin-bottom:16px}
+  .card h3{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px}
+
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  .field{display:flex;flex-direction:column;gap:6px}.field.full{grid-column:1/-1}
+  label{font-size:13px;font-weight:500;color:var(--muted)}
+  input,select{background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:12px 16px;font-size:15px;font-family:inherit;transition:.2s ease;width:100%}
+  input:focus,select:focus{outline:none;border-color:var(--primary)}
+  input.err,select.err{border-color:var(--error)}
+  .msg-err{color:var(--error);font-size:12px;display:none}.msg-err.show{display:block}
+  .cost-title{grid-column:1/-1;font-size:13px;font-weight:600;color:var(--primary);margin-top:8px}
+
+  .btn{background:var(--primary);color:#10151B;border:none;border-radius:8px;padding:12px 24px;font-size:15px;font-weight:700;cursor:pointer;transition:.2s ease;font-family:inherit}
+  .btn:hover{background:var(--primary-dark)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--border)}
+  .btn.ghost:hover{background:var(--card2);color:var(--text)}
+  .btn.sm{padding:7px 14px;font-size:13px}
+  .btn.danger{background:transparent;color:var(--error);border:1px solid var(--border)}
+  .btn.danger:hover{background:rgba(239,68,68,.12)}
+  .btn.block{width:100%}
+  .actions{display:flex;gap:12px;margin-top:20px;flex-wrap:wrap}
+
+  .toast{display:none;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-weight:600;font-size:14px}
+  .toast.ok{background:rgba(34,197,94,.15);border:1px solid var(--success);color:var(--success)}
+  .toast.bad{background:rgba(239,68,68,.15);border:1px solid var(--error);color:var(--error)}
+  .toast.show{display:block}
+
+  .controls{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end}
+  .seg{display:flex;background:var(--bg);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+  .seg button{background:transparent;border:none;color:var(--muted);padding:10px 18px;font-size:14px;font-weight:600;cursor:pointer;transition:.2s ease;font-family:inherit}
+  .seg button:hover{color:var(--text)}
+  .seg button.active{background:var(--primary);color:#10151B}
+  .ctrl-field{display:flex;flex-direction:column;gap:6px}
+  .ctrl-field input,.ctrl-field select{min-width:150px}
+
+  .big-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:16px}
+  .big{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:24px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+  .big .lbl{font-size:13px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+  .big .val{font-size:30px;font-weight:800;margin-top:8px;letter-spacing:-1px}
+  .big.rev{border-left:4px solid var(--primary)}
+  .big.cost{border-left:4px solid var(--error)}.big.cost .val{color:var(--error)}
+  .big.profit{border-left:4px solid var(--success)}.big.profit .val{color:var(--success)}
+  .big.profit .val.neg{color:var(--error)}
+
+  .base{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .base .b{background:var(--card2);border-radius:8px;padding:16px;text-align:center}
+  .base .b .n{font-size:22px;font-weight:700}.base .b .t{font-size:12px;color:var(--muted);margin-top:4px}
+
+  .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .mblock{background:var(--card2);border-radius:8px;padding:18px}
+  .mblock .mh{font-size:14px;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+  .dot{width:9px;height:9px;border-radius:50%}
+  .dot.p{background:var(--primary)}.dot.c{background:var(--error)}.dot.l{background:var(--success)}
+  .mrow{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--border)}
+  .mrow:last-child{border-bottom:none}
+  .mrow .k{font-size:13px;color:var(--muted)}.mrow .v{font-size:16px;font-weight:700}
+
+  /* Metas / barras de progresso */
+  .goals{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  .goal{background:var(--card2);border-radius:8px;padding:18px}
+  .goal-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+  .goal-head .gt{font-size:14px;font-weight:700}
+  .goal-head .gv{font-size:13px;color:var(--muted)}
+  .bar{height:14px;background:var(--bg);border-radius:20px;overflow:hidden;border:1px solid var(--border)}
+  .bar .fill{height:100%;border-radius:20px;transition:width .4s ease;background:linear-gradient(90deg,var(--primary),#ffca5c)}
+  .bar .fill.done{background:linear-gradient(90deg,var(--success),#4ade80)}
+  .goal-foot{font-size:12px;color:var(--muted);margin-top:8px}
+  .goal-foot b.pos{color:var(--success)} .goal-foot b.neg{color:var(--primary)}
+  .goal.unset{display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);font-size:13px;min-height:100px}
+
+  .chart-wrap{position:relative;height:320px}
+
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:12px 14px;text-align:left;font-size:14px;border-bottom:1px solid var(--border)}
+  th{background:#F3F4F6;color:#374151;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+  td.r,th.r{text-align:right}
+  .pos{color:var(--success);font-weight:700}.neg{color:var(--error);font-weight:700}
+  .tag{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600}
+  .tag.uber{background:#111;color:#fff}.tag.n99{background:#ffcd00;color:#111}.tag.indrive{background:#c5f04a;color:#111}
+  .empty{text-align:center;color:var(--muted);padding:40px 16px}
+
+  /* Telas de auth / setup */
+  .center-screen{max-width:440px;margin:6vh auto 0}
+  .auth-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:32px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+  .auth-card .logo{margin:0 auto 16px}
+  .auth-card h2{text-align:center;font-size:22px;font-weight:800;margin-bottom:6px}
+  .auth-card .sub{text-align:center;margin-bottom:24px}
+  .switch{text-align:center;margin-top:16px;font-size:14px;color:var(--muted)}
+  .switch a{color:var(--primary);cursor:pointer;font-weight:600}
+  details{margin-top:16px;background:var(--card2);border-radius:8px;padding:12px 16px}
+  details summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--primary)}
+  details ol{margin:12px 0 0 18px;font-size:13px;color:var(--muted);line-height:1.7}
+  details code{background:var(--bg);padding:2px 6px;border-radius:4px;color:var(--text);font-size:12px}
+  .spinner{width:16px;height:16px;border:2px solid rgba(255,255,255,.3);border-top-color:#10151B;border-radius:50%;display:inline-block;animation:spin .7s linear infinite;vertical-align:-3px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .loading{text-align:center;color:var(--muted);padding:40px}
+
+  /* Tela de abertura (splash) */
+  #splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+    background:linear-gradient(160deg,#F5A623,#FFCA5C 55%,#e0900f);transition:opacity .45s ease}
+  #splash.hide{opacity:0;pointer-events:none}
+  #splash .wheel{width:96px;height:96px;animation:pop .6s ease}
+  #splash .nm{font-size:22px;font-weight:800;color:#10151B;letter-spacing:-.3px}
+  #splash .sp{width:26px;height:26px;border:3px solid rgba(16,21,27,.25);border-top-color:#10151B;border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+
+  @media (max-width:768px){
+    .grid,.big-cards,.metrics,.base,.goals{grid-template-columns:1fr}
+    .controls{flex-direction:column;align-items:stretch}
+    .ctrl-field input,.ctrl-field select{min-width:0;width:100%}
+    .seg{width:100%}.seg button{flex:1}
+    .topbar{flex-direction:column;align-items:flex-start}
+  }
+  @media print{
+    .no-print{display:none!important}
+    body{background:#fff;color:#000;padding:0}
+    .card,.big,.mblock,.base .b,.goal{background:#fff!important;border:1px solid #ccc!important;box-shadow:none!important}
+    .big .val,.mrow .v,.base .b .n,h1,h2,.goal-head .gt{color:#000!important}
+    .big.cost .val,.neg{color:#b00000!important}.big.profit .val,.pos{color:#0a7a30!important}
+    th{background:#eee!important;color:#000!important}
+    .sub,.big .lbl,.mrow .k,.base .b .t,.goal-foot{color:#444!important}
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== Tela de abertura ===== -->
+<div id="splash">
+  <svg class="wheel" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+    <g fill="none" stroke="#10151B" stroke-width="34" stroke-linecap="round">
+      <circle cx="256" cy="256" r="150"/>
+      <line x1="256" y1="256" x2="106" y2="256"/>
+      <line x1="256" y1="256" x2="406" y2="256"/>
+      <line x1="256" y1="256" x2="256" y2="406"/>
+    </g>
+    <circle cx="256" cy="256" r="52" fill="#10151B"/>
+  </svg>
+  <div class="nm">Faturamento do Motorista</div>
+  <div class="sp"></div>
+</div>
+
+<!-- ============ SETUP (1ª vez / cofre não configurado) ============ -->
+<div id="screen-setup" class="center-screen" style="display:none">
+  <div class="auth-card">
+    <div class="logo">🚗</div>
+    <h2>Configurar o cofre de dados</h2>
+    <p class="sub">Cole os 2 códigos do seu projeto Supabase (gratuito). É só uma vez.</p>
+    <div class="toast bad" id="setupErr"></div>
+    <div class="field" style="margin-bottom:16px">
+      <label>URL do projeto (Project URL)</label>
+      <input id="cfgUrl" placeholder="https://xxxxx.supabase.co">
+    </div>
+    <div class="field" style="margin-bottom:16px">
+      <label>Chave pública (anon public key)</label>
+      <input id="cfgKey" placeholder="eyJhbGciOi...">
+    </div>
+    <button class="btn block" id="btnSalvarCfg">Salvar e continuar</button>
+    <details>
+      <summary>Onde eu pego esses 2 códigos?</summary>
+      <ol>
+        <li>Crie uma conta grátis em <code>supabase.com</code> e clique em <b>New project</b>.</li>
+        <li>Aberto o projeto, vá em <b>Project Settings → API</b>.</li>
+        <li>Copie o <b>Project URL</b> e a chave <b>anon public</b> e cole aqui em cima.</li>
+        <li>Depois rode o script SQL (que veio junto com o app) em <b>SQL Editor → New query → Run</b> para criar as tabelas.</li>
+      </ol>
+    </details>
+  </div>
+</div>
+
+<!-- ============ AUTH (login / cadastro) ============ -->
+<div id="screen-auth" class="center-screen" style="display:none">
+  <div class="auth-card">
+    <div class="logo">🚗</div>
+    <h2 id="authTitle">Entrar</h2>
+    <p class="sub">Acesse sua conta para ver seus ganhos em qualquer aparelho.</p>
+    <div class="toast bad" id="authErr"></div>
+    <div class="toast ok" id="authMsg"></div>
+    <div class="field" style="margin-bottom:16px">
+      <label>E-mail</label>
+      <input id="authEmail" type="email" placeholder="voce@email.com" autocomplete="email">
+    </div>
+    <div class="field" style="margin-bottom:16px">
+      <label>Senha</label>
+      <input id="authPass" type="password" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <button class="btn block" id="btnAuth">Entrar</button>
+    <div class="switch" id="authSwitch">Não tem conta? <a id="toggleAuth">Criar conta</a></div>
+  </div>
+</div>
+
+<!-- ============ APP (logado) ============ -->
+<div id="screen-app" class="wrap" style="display:none">
+  <header>
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo">🚗</div>
+        <div>
+          <h1>Faturamento do Motorista</h1>
+          <div class="sub">Uber · 99 · InDrive — sincronizado <span class="cloud">☁️ na nuvem</span></div>
+        </div>
+      </div>
+      <div class="userbox no-print">
+        <span id="syncBadge" class="sync">☁️</span>
+        <span id="userEmail"></span>
+        <button class="btn ghost sm" id="btnLogout">Sair</button>
+      </div>
+    </div>
+    <div class="tabs no-print">
+      <button class="tab active" data-tab="resumo">📊 Resumo</button>
+      <button class="tab" data-tab="lancar">➕ Lançar</button>
+      <button class="tab" data-tab="historico">📋 Histórico</button>
+      <button class="tab" data-tab="metas">🎯 Metas</button>
+    </div>
+  </header>
+
+  <!-- RESUMO -->
+  <section id="resumo" class="panel active">
+    <div class="card no-print">
+      <div class="controls">
+        <div class="ctrl-field">
+          <label>Período</label>
+          <div class="seg" id="segPeriodo">
+            <button data-p="dia" class="active">Dia</button>
+            <button data-p="semana">Semana</button>
+            <button data-p="mes">Mês</button>
+          </div>
+        </div>
+        <div class="ctrl-field"><label>Data de referência</label><input type="date" id="refData"></div>
+        <div class="ctrl-field"><label>Aplicativo</label>
+          <select id="filtroApp"><option value="todos">Todos</option><option value="Uber">Uber</option><option value="99">99</option><option value="InDrive">InDrive</option></select>
+        </div>
+        <div class="ctrl-field"><label>&nbsp;</label><button class="btn ghost" onclick="window.print()">🖨️ Imprimir / PDF</button></div>
+      </div>
+    </div>
+    <div id="resumoConteudo"><div class="loading">Carregando seus dados…</div></div>
+  </section>
+
+  <!-- LANÇAR -->
+  <section id="lancar" class="panel">
+    <div class="card">
+      <h2 id="formTitulo">Lançar um dia de trabalho</h2>
+      <div class="toast ok" id="toast">✅ Lançamento salvo!</div>
+      <div class="grid">
+        <div class="field"><label>Data *</label><input type="date" id="f_data"><span class="msg-err" data-for="f_data">Informe a data.</span></div>
+        <div class="field"><label>Aplicativo *</label><select id="f_app"><option value="">Selecione...</option><option value="Uber">Uber</option><option value="99">99</option><option value="InDrive">InDrive</option></select><span class="msg-err" data-for="f_app">Escolha o aplicativo.</span></div>
+        <div class="field"><label>Valor recebido (R$) *</label><input type="number" id="f_receita" min="0" step="0.01" inputmode="decimal" placeholder="Ex: 250,00"><span class="msg-err" data-for="f_receita">Informe um valor válido.</span></div>
+        <div class="field"><label>Total de viagens *</label><input type="number" id="f_viagens" min="1" step="1" inputmode="numeric" placeholder="Ex: 18"><span class="msg-err" data-for="f_viagens">Informe as viagens (maior que 0).</span></div>
+        <div class="field"><label>Horas trabalhadas *</label><input type="number" id="f_horas" min="0.1" step="0.1" inputmode="decimal" placeholder="Ex: 8,5"><span class="msg-err" data-for="f_horas">Informe as horas (maior que 0).</span></div>
+        <div class="field"><label>Km rodados *</label><input type="number" id="f_km" min="0.1" step="0.1" inputmode="decimal" placeholder="Ex: 210"><span class="msg-err" data-for="f_km">Informe os km (maior que 0).</span></div>
+        <div class="cost-title">💸 Custos do dia (deixe 0 se não teve)</div>
+        <div class="field"><label>Combustível (R$)</label><input type="number" id="f_combustivel" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></div>
+        <div class="field"><label>Preço do litro (R$) <span style="color:var(--muted)">— opcional</span></label><input type="number" id="f_preco_litro" min="0" step="0.001" inputmode="decimal" placeholder="Ex: 6,19"></div>
+        <div class="field"><label>Manutenção (R$)</label><input type="number" id="f_manutencao" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></div>
+        <div class="field"><label>Aluguel do carro (R$)</label><input type="number" id="f_aluguel" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></div>
+        <div class="field"><label>Outros (R$)</label><input type="number" id="f_outros" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="btnSalvar">Salvar lançamento</button>
+        <button class="btn ghost" id="btnCancelar" style="display:none">Cancelar edição</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- HISTÓRICO -->
+  <section id="historico" class="panel">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+        <h2 style="margin:0">Histórico de lançamentos</h2>
+        <button class="btn ghost sm" id="btnExport">⬇️ Exportar Excel/CSV</button>
+      </div>
+      <div id="historicoConteudo"></div>
+    </div>
+  </section>
+
+  <!-- METAS -->
+  <section id="metas" class="panel">
+    <div class="card">
+      <h2>Sua meta de ganhos</h2>
+      <p class="sub" style="margin-bottom:20px">Diga quanto quer que sobre no bolso, quanto costuma gastar no mês e quantos dias vai rodar. O app calcula quanto você precisa faturar por dia.</p>
+      <div class="toast ok" id="metaToast">✅ Meta salva!</div>
+      <div class="grid">
+        <div class="field"><label>Quanto quero que sobre líquido no mês (R$)</label><input type="number" id="m_liquida" min="0" step="0.01" inputmode="decimal" placeholder="Ex: 5000,00"></div>
+        <div class="field"><label>Despesa estimada do mês (R$)</label><input type="number" id="m_despesa" min="0" step="0.01" inputmode="decimal" placeholder="Ex: 3000,00"></div>
+        <div class="field"><label>Dias que vou trabalhar no mês</label><input type="number" id="m_dias" min="1" max="31" step="1" inputmode="numeric" placeholder="Ex: 26"></div>
+      </div>
+      <div id="metaPreview" class="goal" style="margin-top:16px"></div>
+      <div class="actions"><button class="btn" id="btnSalvarMeta">Salvar meta</button></div>
+    </div>
+  </section>
+</div>
+
+<script>
+/* =========================================================
+   CONFIG DO COFRE (Supabase)
+   Para deixar fixo no app, cole aqui embaixo entre as aspas.
+   Se deixar como está, o app pede na 1ª tela e guarda no navegador.
+========================================================= */
+var SUPABASE_URL = "https://iswdtgiaxyatcdyklqta.supabase.co";
+var SUPABASE_ANON_KEY = "sb_publishable_vEAl0rBsU4fJRpW-SIYbeg_EWLaOTxJ";
+
+/* ---------- Estado ---------- */
+var db=null, session=null;
+var entries=[], metas={meta_liquida:0, despesa_estimada:0, dias_trabalho:26};
+var editingId=null, periodoAtual='dia', authMode='login', chart=null;
+
+/* ---------- Helpers ---------- */
+function $(id){return document.getElementById(id)}
+function brl(v){return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
+function n1(v){return (Number(v)||0).toLocaleString('pt-BR',{maximumFractionDigits:1})}
+function safe(a,b){return b>0?a/b:null}
+function money(v){return v===null?'—':brl(v)}
+function parseDate(s){var p=String(s).split('-');return new Date(+p[0],+p[1]-1,+p[2])}
+function todayStr(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function fmtDate(s){var p=String(s).split('-');return p[2]+'/'+p[1]+'/'+p[0]}
+function fmtDM(s){var p=String(s).split('-');return p[2]+'/'+p[1]}
+function appTag(a){var c=a==='Uber'?'uber':(a==='99'?'n99':'indrive');return '<span class="tag '+c+'">'+a+'</span>'}
+function custoTotal(e){return (+e.combustivel||0)+(+e.manutencao||0)+(+e.aluguel||0)+(+e.outros||0)}
+function genId(){ if(window.crypto&&crypto.randomUUID)return crypto.randomUUID(); return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=Math.random()*16|0,v=c==='x'?r:(r&0x3|0x8);return v.toString(16)}); }
+function weekBounds(ref){var day=ref.getDay();var diff=(day===0?-6:1-day);var s=new Date(ref);s.setDate(ref.getDate()+diff);s.setHours(0,0,0,0);var e=new Date(s);e.setDate(s.getDate()+6);e.setHours(23,59,59,999);return {start:s,end:e}}
+function inPeriod(ds,p,rs){var d=parseDate(ds),r=parseDate(rs);if(p==='dia')return d.getTime()===r.getTime();if(p==='semana'){var w=weekBounds(r);return d>=w.start&&d<=w.end}if(p==='mes')return d.getFullYear()===r.getFullYear()&&d.getMonth()===r.getMonth();return false}
+function show(id){['screen-setup','screen-auth','screen-app'].forEach(function(s){$(s).style.display='none'});$(id).style.display=(id==='screen-app')?'block':'block';hideSplash()}
+var _splashHidden=false;
+function hideSplash(){if(_splashHidden)return;_splashHidden=true;var s=$('splash');if(!s)return;setTimeout(function(){s.classList.add('hide');setTimeout(function(){s.style.display='none'},500)},450)}
+setTimeout(hideSplash,4000); // rede de segurança
+
+/* ---------- Config do cofre ---------- */
+function getConfig(){
+  var url=SUPABASE_URL, key=SUPABASE_ANON_KEY;
+  if(url.indexOf('COLE_')===0 || key.indexOf('COLE_')===0){
+    try{var c=JSON.parse(localStorage.getItem('sb_cfg')||'null');if(c&&c.url&&c.key){url=c.url;key=c.key}}catch(e){}
+  }
+  if(url.indexOf('COLE_')===0 || key.indexOf('COLE_')===0) return null;
+  return {url:url,key:key};
+}
+$('btnSalvarCfg').addEventListener('click',function(){
+  var url=$('cfgUrl').value.trim(), key=$('cfgKey').value.trim();
+  var err=$('setupErr');
+  if(!/^https:\/\/.+\.supabase\.co\/?$/.test(url)||key.length<20){
+    err.textContent='Confira os dados: a URL deve ser tipo https://xxxx.supabase.co e a chave é longa.';
+    err.classList.add('show');return;
+  }
+  try{localStorage.setItem('sb_cfg',JSON.stringify({url:url,key:key}))}catch(e){}
+  location.reload();
+});
+
+/* ---------- Auth ---------- */
+$('toggleAuth').addEventListener('click',function(){
+  authMode=(authMode==='login')?'signup':'login';
+  $('authTitle').textContent=authMode==='login'?'Entrar':'Criar conta';
+  $('btnAuth').textContent=authMode==='login'?'Entrar':'Criar conta';
+  $('authSwitch').innerHTML=authMode==='login'?'Não tem conta? <a id="toggleAuth">Criar conta</a>':'Já tem conta? <a id="toggleAuth">Entrar</a>';
+  $('authErr').classList.remove('show');$('authMsg').classList.remove('show');
+  $('toggleAuth').addEventListener('click',arguments.callee);
+});
+$('btnAuth').addEventListener('click',async function(){
+  var email=$('authEmail').value.trim(), pass=$('authPass').value;
+  var err=$('authErr'), msg=$('authMsg'); err.classList.remove('show');msg.classList.remove('show');
+  if(!email||!pass){err.textContent='Preencha e-mail e senha.';err.classList.add('show');return}
+  var btn=$('btnAuth');btn.disabled=true;var t=btn.textContent;btn.innerHTML='<span class="spinner"></span> Aguarde…';
+  try{
+    if(authMode==='signup'){
+      var r=await db.auth.signUp({email:email,password:pass});
+      if(r.error) throw r.error;
+      if(!r.data.session){ msg.textContent='Conta criada! Confirme pelo link enviado ao seu e-mail e depois faça login.';msg.classList.add('show'); }
+    }else{
+      var r2=await db.auth.signInWithPassword({email:email,password:pass});
+      if(r2.error) throw r2.error;
+    }
+  }catch(e){
+    err.textContent=traduzErro(e.message||'Não foi possível continuar.');err.classList.add('show');
+  }finally{ btn.disabled=false;btn.textContent=t; }
+});
+function traduzErro(m){
+  if(/Invalid login/i.test(m))return 'E-mail ou senha incorretos.';
+  if(/already registered/i.test(m))return 'Esse e-mail já tem conta. Faça login.';
+  if(/at least 6/i.test(m))return 'A senha precisa de pelo menos 6 caracteres.';
+  if(/Email not confirmed/i.test(m))return 'Confirme seu e-mail antes de entrar.';
+  return m;
+}
+$('btnLogout').addEventListener('click',async function(){ await db.auth.signOut(); });
+
+/* ---------- Cache local + fila offline ---------- */
+var CACHE_KEY='fm_cache', QUEUE_KEY='fm_queue';
+var pendingQueue=[];
+function loadQueue(){try{pendingQueue=JSON.parse(localStorage.getItem(QUEUE_KEY))||[]}catch(e){pendingQueue=[]}}
+function saveQueue(){try{localStorage.setItem(QUEUE_KEY,JSON.stringify(pendingQueue))}catch(e){}}
+function cacheSave(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({entries:entries,metas:metas}))}catch(e){}}
+function cacheLoad(){try{return JSON.parse(localStorage.getItem(CACHE_KEY))}catch(e){return null}}
+function aplicaMetasNaTela(){
+  $('m_liquida').value=metas.meta_liquida||'';
+  $('m_despesa').value=metas.despesa_estimada||'';
+  $('m_dias').value=metas.dias_trabalho||'';
+  atualizaPreviewMeta();
+}
+function updateSyncBadge(){
+  var b=$('syncBadge'); if(!b)return;
+  var n=pendingQueue.length;
+  if(!navigator.onLine){ b.className='sync off'; b.textContent=n?('📴 Offline · '+n+' p/ enviar'):'📴 Offline'; }
+  else if(n){ b.className='sync pend'; b.textContent='⌛ Sincronizando ('+n+')'; }
+  else { b.className='sync ok'; b.textContent='☁️ Sincronizado'; }
+}
+
+/* Enfileira uma operação e tenta enviar */
+function enqueue(op){ pendingQueue.push(op); saveQueue(); updateSyncBadge(); flushQueue(); }
+
+var flushing=false;
+async function flushQueue(){
+  if(flushing||!db||!session||!navigator.onLine||!pendingQueue.length)return;
+  flushing=true; updateSyncBadge();
+  try{
+    while(pendingQueue.length){
+      var op=pendingQueue[0]; var r;
+      if(op.op==='upsert'){ r=await db.from(op.table).upsert(op.data); }
+      else if(op.op==='delete'){ r=await db.from(op.table).delete().eq('id',op.id); }
+      if(r&&r.error){ throw r.error; }
+      pendingQueue.shift(); saveQueue(); updateSyncBadge();
+    }
+  }catch(e){ /* provável falta de rede: mantém a fila e tenta depois */ }
+  finally{ flushing=false; updateSyncBadge(); }
+}
+
+/* ---------- Carregar dados (nuvem, com fallback no cache) ---------- */
+async function pullFromCloud(){
+  if(!navigator.onLine)return;
+  try{
+    var l=await db.from('lancamentos').select('*').order('data',{ascending:true});
+    if(l.error)throw l.error;
+    entries=l.data||[];
+    var m=await db.from('metas').select('*').maybeSingle();
+    if(!m.error&&m.data){metas={meta_liquida:+m.data.meta_liquida||0,despesa_estimada:+m.data.despesa_estimada||0,dias_trabalho:+m.data.dias_trabalho||26}}
+    cacheSave();
+    aplicaMetasNaTela();
+    renderResumo();renderHistorico();
+  }catch(e){ /* offline ou erro de rede: segue com o cache já mostrado */ }
+}
+
+/* Boot dos dados: mostra cache na hora, envia pendências, puxa da nuvem */
+async function loadData(){
+  var c=cacheLoad();
+  if(c){ entries=c.entries||[]; if(c.metas)metas=c.metas; }
+  aplicaMetasNaTela();
+  renderResumo();renderHistorico();
+  updateSyncBadge();
+  await flushQueue();
+  await pullFromCloud();
+}
+
+window.addEventListener('online', function(){ updateSyncBadge(); flushQueue().then(pullFromCloud); });
+window.addEventListener('offline', updateSyncBadge);
+
+/* ---------- Abas ---------- */
+document.querySelectorAll('.tab').forEach(function(t){
+  t.addEventListener('click',function(){
+    document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('active')});
+    document.querySelectorAll('.panel').forEach(function(x){x.classList.remove('active')});
+    t.classList.add('active');$(t.dataset.tab).classList.add('active');
+    if(t.dataset.tab==='resumo')renderResumo();
+    if(t.dataset.tab==='historico')renderHistorico();
+  });
+});
+
+/* ---------- Formulário lançar ---------- */
+function clearErrors(){document.querySelectorAll('.msg-err').forEach(function(m){m.classList.remove('show')});document.querySelectorAll('#lancar input,#lancar select').forEach(function(i){i.classList.remove('err')})}
+function showError(id){$(id).classList.add('err');var m=document.querySelector('.msg-err[data-for="'+id+'"]');if(m)m.classList.add('show')}
+function num(id){var v=parseFloat($(id).value);return isNaN(v)?0:v}
+function validate(){
+  clearErrors();var ok=true;
+  if(!$('f_data').value){showError('f_data');ok=false}
+  if(!$('f_app').value){showError('f_app');ok=false}
+  var r=parseFloat($('f_receita').value);if(isNaN(r)||r<0){showError('f_receita');ok=false}
+  var v=parseInt($('f_viagens').value,10);if(isNaN(v)||v<=0){showError('f_viagens');ok=false}
+  var h=parseFloat($('f_horas').value);if(isNaN(h)||h<=0){showError('f_horas');ok=false}
+  var k=parseFloat($('f_km').value);if(isNaN(k)||k<=0){showError('f_km');ok=false}
+  return ok;
+}
+$('btnSalvar').addEventListener('click',function(){
+  if(!validate())return;
+  var id=editingId||genId();
+  var obj={
+    id:id, user_id:session.user.id, data:$('f_data').value, app:$('f_app').value,
+    receita:num('f_receita'), viagens:parseInt($('f_viagens').value,10), horas:num('f_horas'), km:num('f_km'),
+    combustivel:num('f_combustivel'), manutencao:num('f_manutencao'), aluguel:num('f_aluguel'), outros:num('f_outros'), preco_litro:num('f_preco_litro')
+  };
+  var wasEditing=!!editingId;
+  if(wasEditing){ var idx=entries.findIndex(function(e){return e.id===id}); if(idx>-1)entries[idx]=obj; }
+  else { entries.push(obj); }
+  cacheSave();
+  enqueue({op:'upsert',table:'lancamentos',data:obj});
+  renderResumo();renderHistorico();
+  resetForm();
+  var t=$('toast');t.textContent=wasEditing?'✅ Lançamento atualizado!':'✅ Lançamento salvo!';t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2500);
+  editingId=null;$('formTitulo').textContent='Lançar um dia de trabalho';$('btnCancelar').style.display='none';
+});
+$('btnCancelar').addEventListener('click',function(){editingId=null;resetForm();$('formTitulo').textContent='Lançar um dia de trabalho';$('btnSalvar').textContent='Salvar lançamento';this.style.display='none'});
+function resetForm(){['f_receita','f_viagens','f_horas','f_km','f_combustivel','f_manutencao','f_aluguel','f_outros','f_preco_litro'].forEach(function(id){$(id).value=''});$('f_app').value='';$('f_data').value=todayStr();$('btnSalvar').textContent='Salvar lançamento';clearErrors()}
+function editar(id){
+  var e=entries.find(function(x){return x.id===id});if(!e)return;editingId=id;
+  $('f_data').value=e.data;$('f_app').value=e.app;$('f_receita').value=e.receita;$('f_viagens').value=e.viagens;$('f_horas').value=e.horas;$('f_km').value=e.km;
+  $('f_combustivel').value=e.combustivel||'';$('f_manutencao').value=e.manutencao||'';$('f_aluguel').value=e.aluguel||'';$('f_outros').value=e.outros||'';$('f_preco_litro').value=e.preco_litro||'';
+  $('formTitulo').textContent='Editar lançamento';$('btnSalvar').textContent='Atualizar';$('btnCancelar').style.display='inline-block';
+  document.querySelector('.tab[data-tab="lancar"]').click();window.scrollTo(0,0);
+}
+function excluir(id){
+  if(!confirm('Tem certeza que quer excluir este lançamento?'))return;
+  entries=entries.filter(function(e){return e.id!==id});
+  cacheSave();
+  enqueue({op:'delete',table:'lancamentos',id:id});
+  renderResumo();renderHistorico();
+}
+
+/* ---------- Metas ---------- */
+function atualizaPreviewMeta(){
+  var box=$('metaPreview'); if(!box)return;
+  var liq=parseFloat($('m_liquida').value)||0;
+  var desp=parseFloat($('m_despesa').value)||0;
+  var dias=parseInt($('m_dias').value,10)||0;
+  if(liq<=0||dias<=0){ box.className='goal unset'; box.innerHTML='Preencha os campos para ver sua meta calculada.'; return; }
+  var fatMes=liq+desp, fatDia=fatMes/dias;
+  box.className='goal';
+  box.innerHTML='<div class="goal-head"><span class="gt">Sua meta calculada</span></div>'
+    +'<div class="goal-foot" style="font-size:14px;line-height:1.9">'
+    +'Precisa faturar no mês: <b>'+brl(fatMes)+'</b> <span style="color:var(--muted)">('+brl(liq)+' sobra + '+brl(desp)+' despesa)</span><br>'
+    +'👉 Meta de faturamento por dia: <b style="color:var(--primary);font-size:16px">'+brl(fatDia)+'</b> <span style="color:var(--muted)">('+dias+' dias)</span>'
+    +'</div>';
+}
+$('m_liquida').addEventListener('input',atualizaPreviewMeta);
+$('m_despesa').addEventListener('input',atualizaPreviewMeta);
+$('m_dias').addEventListener('input',atualizaPreviewMeta);
+
+$('btnSalvarMeta').addEventListener('click',function(){
+  var liq=parseFloat($('m_liquida').value)||0, desp=parseFloat($('m_despesa').value)||0, dias=parseInt($('m_dias').value,10)||0;
+  if(liq<=0||dias<=0){alert('Preencha quanto quer que sobre no mês e quantos dias vai trabalhar.');return}
+  metas={meta_liquida:liq,despesa_estimada:desp,dias_trabalho:dias};
+  cacheSave();
+  enqueue({op:'upsert',table:'metas',data:{user_id:session.user.id,meta_liquida:liq,despesa_estimada:desp,dias_trabalho:dias}});
+  var tt=$('metaToast');tt.classList.add('show');setTimeout(function(){tt.classList.remove('show')},2500);
+  renderResumo();
+});
+
+/* ---------- Resumo ---------- */
+document.querySelectorAll('#segPeriodo button').forEach(function(b){b.addEventListener('click',function(){document.querySelectorAll('#segPeriodo button').forEach(function(x){x.classList.remove('active')});b.classList.add('active');periodoAtual=b.dataset.p;renderResumo()})});
+$('refData').addEventListener('change',renderResumo);
+$('filtroApp').addEventListener('change',renderResumo);
+
+function totais(list){var t={receita:0,custo:0,viagens:0,horas:0,km:0};list.forEach(function(e){t.receita+=(+e.receita||0);t.custo+=custoTotal(e);t.viagens+=(+e.viagens||0);t.horas+=(+e.horas||0);t.km+=(+e.km||0)});t.lucro=t.receita-t.custo;return t}
+function metricBlock(tit,d,vi,ho,km){return '<div class="mblock"><div class="mh"><span class="dot '+d+'"></span>'+tit+'</div><div class="mrow"><span class="k">Por viagem</span><span class="v">'+money(vi)+'</span></div><div class="mrow"><span class="k">Por hora</span><span class="v">'+money(ho)+'</span></div><div class="mrow"><span class="k">Por Km</span><span class="v">'+money(km)+'</span></div></div>'}
+
+function goalInner(titulo,realizado,meta){
+  var pct=meta>0?realizado/meta*100:0;
+  var w=Math.max(0,Math.min(pct,100)); var done=pct>=100;
+  var falta=meta-realizado;
+  var foot = done ? '🎉 Bateu a meta! <b class="pos">'+brl(realizado-meta)+'</b> acima.' : Math.max(0,Math.round(pct))+'% • faltam <b class="neg">'+brl(falta)+'</b>';
+  return '<div class="goal-head"><span class="gt">'+titulo+'</span><span class="gv">'+brl(realizado)+' / '+brl(meta)+'</span></div>'
+    +'<div class="bar"><div class="fill'+(done?' done':'')+'" style="width:'+w+'%"></div></div>'
+    +'<div class="goal-foot">'+foot+'</div>';
+}
+function goalBlock(titulo,realizado,meta){
+  if(!meta||meta<=0) return '<div class="goal unset">Defina esta meta na aba 🎯 Metas.</div>';
+  return '<div class="goal">'+goalInner(titulo,realizado,meta)+'</div>';
+}
+
+function renderResumo(){
+  if($('screen-app').style.display==='none')return;
+  var ref=$('refData').value||todayStr();if(!$('refData').value)$('refData').value=ref;
+  var appF=$('filtroApp').value;
+  var box=$('resumoConteudo');
+  var periodoTxt=periodoAtual==='dia'?'do dia':(periodoAtual==='semana'?'da semana':'do mês');
+
+  // METAS derivadas: sempre com TODOS os apps (a meta líquida é do mês inteiro, não por app)
+  var doDiaAll=entries.filter(function(e){return inPeriod(e.data,'dia',ref)});
+  var doMesAll=entries.filter(function(e){return inPeriod(e.data,'mes',ref)});
+  var fatDia=totais(doDiaAll).receita;
+  var tMes=totais(doMesAll);
+  var fatMes=tMes.receita, despMes=tMes.custo, liqMes=tMes.lucro;
+  var refD=parseDate(ref);
+  var meses=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  var mesLabel=meses[refD.getMonth()]+'/'+refD.getFullYear();
+
+  var goalsHtml;
+  if(!metas.meta_liquida||metas.meta_liquida<=0||!metas.dias_trabalho||metas.dias_trabalho<=0){
+    goalsHtml='<div class="card"><h3>Metas</h3><div class="goal unset">Defina quanto quer que sobre no mês na aba 🎯 Metas para o app calcular sua meta do dia.</div></div>';
+  } else {
+    var metaFatMes=metas.meta_liquida+metas.despesa_estimada;   // faturar = sobra desejada + despesa estimada
+    var metaFatDia=metaFatMes/metas.dias_trabalho;              // dividido pelos dias que vai trabalhar
+    goalsHtml='<div class="card"><h3>Meta — sobrar '+brl(metas.meta_liquida)+' líquido em '+metas.dias_trabalho+' dias ('+mesLabel+')</h3>'
+      +'<div class="goals">'
+      +goalBlock('Meta do dia ('+fmtDM(ref)+')',fatDia,metaFatDia)
+      +goalBlock('Meta do mês ('+mesLabel+')',fatMes,metaFatMes)
+      +'</div>'
+      +'<div class="goal" style="margin-top:16px">'
+      +goalInner('Quanto já sobrou líquido no mês',liqMes,metas.meta_liquida)
+      +'</div>'
+      +'<div class="goal-foot" style="margin-top:10px;color:var(--muted)">Meta de faturamento do mês = '+brl(metas.meta_liquida)+' (sobra) + '+brl(metas.despesa_estimada)+' (despesa estimada) = <b>'+brl(metaFatMes)+'</b>. Dividido por '+metas.dias_trabalho+' dias = <b>'+brl(metaFatDia)+'/dia</b>.<br>Despesa real já lançada neste mês: '+brl(despMes)+'.</div>'
+      +'</div>';
+  }
+
+  var filtered=entries.filter(function(e){return inPeriod(e.data,periodoAtual,ref)&&(appF==='todos'||e.app===appF)});
+
+  // ⛽ Combustível gasto — dia, semana e mês, com R$/km, litros e km/litro
+  function fuelStats(per){
+    var list=entries.filter(function(e){return inPeriod(e.data,per,ref)&&(appF==='todos'||e.app===appF)});
+    var fuel=0,km=0,litros=0,kmComLitro=0;
+    list.forEach(function(e){
+      var f=+e.combustivel||0, k=+e.km||0, pl=+e.preco_litro||0;
+      fuel+=f; km+=k;
+      if(pl>0&&f>0){ litros+=f/pl; kmComLitro+=k; }
+    });
+    return {fuel:fuel, perKm:(km>0?fuel/km:null), litros:(litros>0?litros:null), kmPorLitro:(litros>0?kmComLitro/litros:null)};
+  }
+  function fuelCell(per,rotulo){
+    var f=fuelStats(per);
+    var extra='';
+    if(f.litros!==null){
+      extra='<div class="t" style="margin-top:4px">≈ '+n1(f.litros)+' L'+(f.kmPorLitro!==null?' · '+n1(f.kmPorLitro)+' km/L':'')+'</div>';
+    }
+    return '<div class="b"><div class="n">'+brl(f.fuel)+'</div><div class="t">'+rotulo+'</div>'
+      +'<div class="t" style="color:var(--primary);font-weight:600;margin-top:4px">'+(f.perKm===null?'—':brl(f.perKm)+'/km')+'</div>'
+      +extra+'</div>';
+  }
+  var fuelHtml='<div class="card"><h3>⛽ Combustível (R$/km · litros · km por litro)</h3><div class="base">'
+    +fuelCell('dia','No dia ('+fmtDM(ref)+')')
+    +fuelCell('semana','Na semana')
+    +fuelCell('mes','No mês ('+mesLabel+')')
+    +'</div><div class="goal-foot" style="margin-top:12px;color:var(--muted)">Litros e km/L aparecem quando você informa o <b>preço do litro</b> no lançamento.</div></div>';
+
+  var html=goalsHtml+fuelHtml;
+
+  if(filtered.length===0){
+    html+='<div class="card"><div class="empty">Nenhum lançamento '+periodoTxt+' para o filtro escolhido.<br>Vá em <b>➕ Lançar</b> para registrar um dia de trabalho.</div></div>';
+    box.innerHTML=html; renderChart(appF); return;
+  }
+
+  var t=totais(filtered); var neg=t.lucro<0?' neg':'';
+  html+='<div class="big-cards">'
+    +'<div class="big rev"><div class="lbl">Faturamento '+periodoTxt+'</div><div class="val">'+brl(t.receita)+'</div></div>'
+    +'<div class="big cost"><div class="lbl">Custo '+periodoTxt+'</div><div class="val">'+brl(t.custo)+'</div></div>'
+    +'<div class="big profit"><div class="lbl">Lucro '+periodoTxt+'</div><div class="val'+neg+'">'+brl(t.lucro)+'</div></div></div>';
+  html+='<div class="card"><h3>Totais do período</h3><div class="base">'
+    +'<div class="b"><div class="n">'+t.viagens+'</div><div class="t">Viagens</div></div>'
+    +'<div class="b"><div class="n">'+n1(t.horas)+' h</div><div class="t">Horas trabalhadas</div></div>'
+    +'<div class="b"><div class="n">'+n1(t.km)+' km</div><div class="t">Km rodados</div></div></div></div>';
+  html+='<div class="card"><h3>Indicadores por viagem, hora e Km</h3><div class="metrics">'
+    +metricBlock('Faturamento','p',safe(t.receita,t.viagens),safe(t.receita,t.horas),safe(t.receita,t.km))
+    +metricBlock('Custo','c',safe(t.custo,t.viagens),safe(t.custo,t.horas),safe(t.custo,t.km))
+    +metricBlock('Lucro','l',safe(t.lucro,t.viagens),safe(t.lucro,t.horas),safe(t.lucro,t.km))
+    +'</div></div>';
+
+  if(appF==='todos'){
+    var apps=['Uber','99','InDrive'],rows='';
+    apps.forEach(function(a){var la=filtered.filter(function(e){return e.app===a});if(!la.length)return;var ta=totais(la);var cls=ta.lucro>=0?'pos':'neg';rows+='<tr><td>'+appTag(a)+'</td><td class="r">'+brl(ta.receita)+'</td><td class="r">'+brl(ta.custo)+'</td><td class="r '+cls+'">'+brl(ta.lucro)+'</td><td class="r">'+ta.viagens+'</td></tr>'});
+    if(rows)html+='<div class="card"><h3>Comparativo por aplicativo</h3><table><thead><tr><th>App</th><th class="r">Faturamento</th><th class="r">Custo</th><th class="r">Lucro</th><th class="r">Viagens</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  }
+
+  html+='<div class="card"><h3>Faturamento x Custo por mês (últimos 12 meses)</h3><div class="chart-wrap"><canvas id="grafico"></canvas></div></div>';
+  box.innerHTML=html;
+  renderChart(appF);
+}
+
+function renderChart(appF){
+  var canvas=$('grafico'); if(!canvas)return;
+  var meses=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  // agrupa por mês (AAAA-MM)
+  var map={};
+  entries.filter(function(e){return appF==='todos'||e.app===appF}).forEach(function(e){
+    var mk=String(e.data).slice(0,7); // AAAA-MM
+    if(!map[mk])map[mk]={rec:0,cus:0};
+    map[mk].rec+=(+e.receita||0);map[mk].cus+=custoTotal(e);
+  });
+  var chaves=Object.keys(map).sort().slice(-12);
+  var labels=chaves.map(function(k){var p=k.split('-');return meses[+p[1]-1]+'/'+p[0].slice(2)});
+  var fat=chaves.map(function(k){return map[k].rec});
+  var cus=chaves.map(function(k){return map[k].cus});
+  if(chart){chart.destroy();chart=null}
+  if(!chaves.length)return;
+  chart=new Chart(canvas.getContext('2d'),{
+    type:'bar',
+    data:{labels:labels,datasets:[
+      {label:'Faturamento',data:fat,backgroundColor:'rgba(245,166,35,.7)',borderColor:'#F5A623',borderWidth:1,borderRadius:4},
+      {label:'Custo',data:cus,backgroundColor:'rgba(239,68,68,.7)',borderColor:'#EF4444',borderWidth:1,borderRadius:4}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{labels:{color:'#EAF0F6',usePointStyle:true}},tooltip:{callbacks:{label:function(c){return c.dataset.label+': '+brl(c.parsed.y)}}}},
+      scales:{x:{ticks:{color:'#93A1B0'},grid:{color:'rgba(44,56,70,.5)'}},y:{ticks:{color:'#93A1B0',callback:function(v){return 'R$'+v}},grid:{color:'rgba(44,56,70,.5)'}}}}
+  });
+}
+
+/* ---------- Histórico ---------- */
+function renderHistorico(){
+  var box=$('historicoConteudo');
+  if(!entries.length){box.innerHTML='<div class="empty">Você ainda não lançou nenhum dia.<br>Vá em <b>➕ Lançar</b> para começar.</div>';return}
+  var sorted=entries.slice().sort(function(a,b){return a.data<b.data?1:-1});
+  var rows='';
+  sorted.forEach(function(e){var c=custoTotal(e);var lu=(+e.receita||0)-c;var cls=lu>=0?'pos':'neg';
+    rows+='<tr><td>'+fmtDate(e.data)+'</td><td>'+appTag(e.app)+'</td><td class="r">'+brl(e.receita)+'</td><td class="r">'+brl(c)+'</td><td class="r '+cls+'">'+brl(lu)+'</td><td class="r">'+e.viagens+'</td><td class="r">'+n1(e.horas)+'h</td><td class="r">'+n1(e.km)+'</td><td class="r"><button class="btn ghost sm" onclick="editar(\''+e.id+'\')">Editar</button> <button class="btn danger sm" onclick="excluir(\''+e.id+'\')">Excluir</button></td></tr>';
+  });
+  box.innerHTML='<table><thead><tr><th>Data</th><th>App</th><th class="r">Faturam.</th><th class="r">Custo</th><th class="r">Lucro</th><th class="r">Viag.</th><th class="r">Horas</th><th class="r">Km</th><th class="r">Ações</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+
+/* ---------- Exportar Excel/CSV ---------- */
+function csvCell(v){v=String(v==null?'':v);if(/[";\n]/.test(v)){v='"'+v.replace(/"/g,'""')+'"'}return v}
+function nBR(v){return (Number(v)||0).toFixed(2).replace('.',',')}
+function exportarCSV(){
+  if(!entries.length){alert('Não há lançamentos para exportar.');return}
+  var sep=';';
+  var head=['Data','Aplicativo','Faturamento','Viagens','Horas','Km','Combustivel','Preco litro','Litros','Manutencao','Aluguel','Outros','Custo total','Lucro'];
+  var linhas=[head.join(sep)];
+  entries.slice().sort(function(a,b){return a.data<b.data?-1:1}).forEach(function(e){
+    var c=custoTotal(e), lu=(+e.receita||0)-c;
+    var pl=+e.preco_litro||0, litros=(pl>0?(+e.combustivel||0)/pl:0);
+    linhas.push([fmtDate(e.data),e.app,nBR(e.receita),e.viagens,nBR(e.horas),nBR(e.km),nBR(e.combustivel),nBR(pl),nBR(litros),nBR(e.manutencao),nBR(e.aluguel),nBR(e.outros),nBR(c),nBR(lu)].map(csvCell).join(sep));
+  });
+  var csv='\ufeff'+linhas.join('\r\n');
+  var blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement('a');a.href=url;a.download='faturamento_'+todayStr()+'.csv';document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(function(){URL.revokeObjectURL(url)},1000);
+}
+$('btnExport').addEventListener('click',exportarCSV);
+
+/* ---------- Inicialização ---------- */
+var dataBooted=false;
+function bootSessao(sess){
+  session=sess;
+  if(sess){ $('userEmail').textContent=sess.user.email; show('screen-app'); if(!dataBooted){dataBooted=true;loadData();} }
+  else{ dataBooted=false; show('screen-auth'); }
+}
+(function init(){
+  $('f_data').value=todayStr();$('refData').value=todayStr();
+  loadQueue(); updateSyncBadge();
+  if('serviceWorker' in navigator){ window.addEventListener('load',function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); }); }
+  var cfg=getConfig();
+  if(!cfg){ show('screen-setup'); return; }
+  db=supabase.createClient(cfg.url,cfg.key);
+  db.auth.onAuthStateChange(function(_ev,sess){ bootSessao(sess); });
+  db.auth.getSession().then(function(r){ bootSessao(r.data.session); });
+})();
+</script>
+</body>
+</html>
